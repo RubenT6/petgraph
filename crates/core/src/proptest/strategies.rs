@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use proptest::prelude::*;
+use proptest::{collection::VecStrategy, prelude::*, sample::SizeRange};
 
 use crate::graph::{DirectedGraph, EditableGraph, UndirectedGraph};
 
@@ -18,7 +18,28 @@ pub fn directed_graph_strategy<
     max_edges: usize,
     graph_constructor: impl Fn() -> G,
 ) -> impl Strategy<Value = G> {
-    prop::collection::vec(any::<N>(), 0..max_nodes)
+    directed_graph_strategy_inner(
+        prop::collection::vec(any::<N>(), 0..max_nodes),
+        (0..max_edges).into(),
+        graph_constructor,
+    )
+}
+
+/// Strategy to generate random (directed) graphs
+///
+/// # Panics
+/// If either adding a node or edge to the graph initialized using `graph_constructor` yields an
+/// error
+pub fn directed_graph_strategy_inner<
+    G: DirectedGraph + EditableGraph<OwnedNodeData = N, OwnedEdgeData = E> + core::fmt::Debug,
+    N: Arbitrary + Clone,
+    E: Arbitrary + Clone,
+>(
+    nodes: VecStrategy<impl Strategy<Value = N>>,
+    edges: SizeRange,
+    graph_constructor: impl Fn() -> G,
+) -> impl Strategy<Value = G> {
+    nodes
         .prop_flat_map(move |node_weights| {
             let num_nodes = node_weights.len();
 
@@ -29,13 +50,17 @@ pub fn directed_graph_strategy<
                 }
             }
 
-            let max_edges = core::cmp::min(max_edges, node_pairs.len());
+            let max_edges = core::cmp::min(edges.end_excl(), node_pairs.len());
 
+            (Just(node_weights), node_pairs.prop_shuffle(), 0..=max_edges)
+        })
+        .prop_flat_map(|(node_weights, node_pairs, edge_count)| {
+            let edge_weights = prop::collection::vec(any::<E>(), edge_count);
             (
                 Just(node_weights),
-                node_pairs.prop_shuffle(),
-                0..=max_edges,
-                prop::collection::vec(any::<E>(), max_edges),
+                Just(node_pairs),
+                Just(edge_count),
+                edge_weights,
             )
         })
         .prop_map(

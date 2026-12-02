@@ -10,6 +10,11 @@
 macro_rules! proptest_directed_graph {
     ($graph_type:ty, $node_ty:ty, $edge_ty:ty, $strategy:expr, $constructor:expr,) => {
         proptest::proptest! {
+            #![proptest_config(ProptestConfig {
+                max_shrink_iters: 10_000,
+                ..ProptestConfig::default()
+            })]
+
             #[test]
             fn proptest_cardinality(
                 graph in $strategy(10, 100, $constructor),

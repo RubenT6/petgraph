@@ -324,13 +324,14 @@ mod tests {
 
 #[cfg(all(test, feature = "proptest"))]
 mod proptests {
-    use alloc::vec::Vec;
+    use alloc::{vec, vec::Vec};
 
     use proptest::prelude::*;
 
     use super::*;
     use crate::{
-        proptest::strategies::directed_graph_strategy, proptest_directed_graph,
+        proptest::strategies::{directed_graph_strategy, directed_graph_strategy_inner},
+        proptest_directed_graph,
         utils::test_graphs::directed::DirectedTestGraph,
     };
 
@@ -360,6 +361,13 @@ mod proptests {
             prop_assert_eq!(graph.node_count(), initial_order + weights.len());
             for node in nodes { graph.remove_node(node); }
             prop_assert_eq!(graph.node_count(), initial_order);
+        }
+
+        #[test]
+        fn proptest_cardinality_fixed_nodes(
+            graph in directed_graph_strategy_inner(Just(vec![1, 2, 3, 4]), proptest::collection::vec(any::<i32>(), 0..10), DirectedTestGraph::new),
+        ) {
+            prop_assert_eq!(graph.node_count(), 5);
         }
     }
 

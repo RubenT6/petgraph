@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use proptest::{collection::VecStrategy, prelude::*, sample::SizeRange};
+use proptest::{collection::VecStrategy, prelude::*};
 
 use crate::graph::{DirectedGraph, EditableGraph, UndirectedGraph};
 
@@ -20,7 +20,7 @@ pub fn directed_graph_strategy<
 ) -> impl Strategy<Value = G> {
     directed_graph_strategy_inner(
         prop::collection::vec(any::<N>(), 0..max_nodes),
-        (0..max_edges).into(),
+        prop::collection::vec(any::<E>(), 0..max_edges),
         graph_constructor,
     )
 }
@@ -34,13 +34,15 @@ pub fn directed_graph_strategy_inner<
     G: DirectedGraph + EditableGraph<OwnedNodeData = N, OwnedEdgeData = E> + core::fmt::Debug,
     N: Arbitrary + Clone,
     E: Arbitrary + Clone,
+    NStrat: Strategy<Value = Vec<N>>,
+    EStrat: Strategy<Value = Vec<E>>,
 >(
-    nodes: VecStrategy<impl Strategy<Value = N>>,
-    edges: SizeRange,
+    nodes: NStrat,
+    edges: EStrat,
     graph_constructor: impl Fn() -> G,
 ) -> impl Strategy<Value = G> {
-    nodes
-        .prop_flat_map(move |node_weights| {
+    (nodes, edges)
+        .prop_flat_map(move |(node_weights, edge_weights)| {
             let num_nodes = node_weights.len();
 
             let mut node_pairs = Vec::new();
@@ -50,39 +52,30 @@ pub fn directed_graph_strategy_inner<
                 }
             }
 
-            let max_edges = core::cmp::min(edges.end_excl(), node_pairs.len());
-
-            (Just(node_weights), node_pairs.prop_shuffle(), 0..=max_edges)
-        })
-        .prop_flat_map(|(node_weights, node_pairs, edge_count)| {
-            let edge_weights = prop::collection::vec(any::<E>(), edge_count);
             (
                 Just(node_weights),
-                Just(node_pairs),
-                Just(edge_count),
-                edge_weights,
+                node_pairs.prop_shuffle(),
+                Just(edge_weights),
             )
         })
-        .prop_map(
-            move |(node_weights, node_pairs, edge_count, edge_weights)| {
-                let mut graph = graph_constructor();
-                let mut node_ids = Vec::with_capacity(node_weights.len());
-                for weight in node_weights {
-                    let node = graph.add_node(weight).unwrap();
-                    node_ids.push(node);
-                }
+        .prop_map(move |(node_weights, node_pairs, edge_weights)| {
+            let mut graph = graph_constructor();
+            let mut node_ids = Vec::with_capacity(node_weights.len());
+            for weight in node_weights {
+                let node = graph.add_node(weight).unwrap();
+                node_ids.push(node);
+            }
+            let max_edges = core::cmp::min(edge_weights.len(), node_pairs.len());
 
-                for (i, &(source_idx, target_idx)) in node_pairs.iter().take(edge_count).enumerate()
-                {
-                    let source = node_ids[source_idx];
-                    let target = node_ids[target_idx];
-                    let edge_weight = edge_weights[i].clone();
-                    let _unused = graph.add_edge(source, target, edge_weight).unwrap();
-                }
+            for (i, &(source_idx, target_idx)) in node_pairs.iter().take(max_edges).enumerate() {
+                let source = node_ids[source_idx];
+                let target = node_ids[target_idx];
+                let edge_weight = edge_weights[i].clone();
+                let _unused = graph.add_edge(source, target, edge_weight).unwrap();
+            }
 
-                graph
-            },
-        )
+            graph
+        })
 }
 
 /// Strategy to generate random (undirected) graphs

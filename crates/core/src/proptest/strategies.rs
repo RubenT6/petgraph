@@ -21,8 +21,8 @@ pub fn directed_graph_strategy<
     graph_constructor: impl Fn() -> G,
 ) -> impl Strategy<Value = G> {
     directed_graph_strategy_inner(
-        prop::collection::vec(any::<N>(), 0..max_nodes),
-        prop::collection::vec(any::<E>(), 0..max_edges),
+        prop::collection::vec(any::<N>(), 0..=max_nodes),
+        prop::collection::vec(any::<E>(), 0..=max_edges),
         graph_constructor,
     )
     .prop_map(|(graph, _nodes, _edges)| graph)
@@ -46,7 +46,7 @@ pub fn directed_graph_strategy_nodes<
 ) -> impl Strategy<Value = G> {
     directed_graph_strategy_inner(
         Just(node_weights),
-        prop::collection::vec(any::<E>(), 0..max_edges),
+        prop::collection::vec(any::<E>(), 0..=max_edges),
         graph_constructor,
     )
     .prop_map(|(graph, _nodes, _edges)| graph)
@@ -69,7 +69,7 @@ pub fn directed_graph_strategy_edges<
     graph_constructor: impl Fn() -> G,
 ) -> impl Strategy<Value = G> {
     directed_graph_strategy_inner(
-        prop::collection::vec(any::<N>(), 0..max_nodes),
+        prop::collection::vec(any::<N>(), 0..=max_nodes),
         Just(edge_weights),
         graph_constructor,
     )

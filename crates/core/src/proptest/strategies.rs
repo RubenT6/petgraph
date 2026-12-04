@@ -6,6 +6,8 @@ use crate::graph::{DirectedGraph, EditableGraph, UndirectedGraph};
 
 /// Strategy to generate random (directed) graphs
 ///
+/// The maximum number of edges will be the minimum of `max_edges` and `max_nodes^2`
+///
 /// # Panics
 /// If either adding a node or edge to the graph initialized using `graph_constructor` yields an
 /// error
@@ -50,7 +52,9 @@ pub fn directed_graph_strategy_nodes<
     .prop_map(|(graph, _nodes, _edges)| graph)
 }
 
-/// Strategy to generate random (directed) graphs
+/// Strategy to generate random (directed) graphs with edges in `edge_weights`
+///
+/// The maximum number of edges will be the minimum of `edge_weights.len()` and `max_nodes^2`
 ///
 /// # Panics
 /// If either adding a node or edge to the graph initialized using `graph_constructor` yields an
@@ -72,7 +76,11 @@ pub fn directed_graph_strategy_edges<
     .prop_map(|(graph, _nodes, _edges)| graph)
 }
 
-/// Strategy to generate random (directed) graphs
+/// Strategy to generate random (directed) graphs with nodes in `node_weights` and
+/// edges in `edge_weights`
+///
+/// The maximum number of nodes will be the minimum of `edge_weights.len()` and
+/// `node_weights.len()^2`
 ///
 /// # Panics
 /// If either adding a node or edge to the graph initialized using `graph_constructor` yields an

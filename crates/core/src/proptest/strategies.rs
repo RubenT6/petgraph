@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use proptest::{collection::VecStrategy, prelude::*};
+use proptest::prelude::*;
 
 use crate::graph::{DirectedGraph, EditableGraph, UndirectedGraph};
 
@@ -23,6 +23,71 @@ pub fn directed_graph_strategy<
         prop::collection::vec(any::<E>(), 0..max_edges),
         graph_constructor,
     )
+    .prop_map(|(graph, _nodes, _edges)| graph)
+}
+
+/// Strategy to generate random (directed) graphs with nodes in `node_weights`
+///
+/// The maximum number of edges will be the minimum of `max_edges` and `node_weights.len()^2`
+///
+/// # Panics
+/// If either adding a node or edge to the graph initialized using `graph_constructor` yields an
+/// error
+pub fn directed_graph_strategy_nodes<
+    G: DirectedGraph + EditableGraph<OwnedNodeData = N, OwnedEdgeData = E> + core::fmt::Debug,
+    N: Arbitrary + Clone,
+    E: Arbitrary + Clone,
+>(
+    node_weights: Vec<N>,
+    max_edges: usize,
+    graph_constructor: impl Fn() -> G,
+) -> impl Strategy<Value = G> {
+    directed_graph_strategy_inner(
+        Just(node_weights),
+        prop::collection::vec(any::<E>(), 0..max_edges),
+        graph_constructor,
+    )
+    .prop_map(|(graph, _nodes, _edges)| graph)
+}
+
+/// Strategy to generate random (directed) graphs
+///
+/// # Panics
+/// If either adding a node or edge to the graph initialized using `graph_constructor` yields an
+/// error
+pub fn directed_graph_strategy_edges<
+    G: DirectedGraph + EditableGraph<OwnedNodeData = N, OwnedEdgeData = E> + core::fmt::Debug,
+    N: Arbitrary + Clone,
+    E: Arbitrary + Clone,
+>(
+    max_nodes: usize,
+    edge_weights: Vec<E>,
+    graph_constructor: impl Fn() -> G,
+) -> impl Strategy<Value = G> {
+    directed_graph_strategy_inner(
+        prop::collection::vec(any::<N>(), 0..max_nodes),
+        Just(edge_weights),
+        graph_constructor,
+    )
+    .prop_map(|(graph, _nodes, _edges)| graph)
+}
+
+/// Strategy to generate random (directed) graphs
+///
+/// # Panics
+/// If either adding a node or edge to the graph initialized using `graph_constructor` yields an
+/// error
+pub fn directed_graph_strategy_nodes_edges<
+    G: DirectedGraph + EditableGraph<OwnedNodeData = N, OwnedEdgeData = E> + core::fmt::Debug,
+    N: Arbitrary + Clone,
+    E: Arbitrary + Clone,
+>(
+    node_weights: Vec<N>,
+    edge_weights: Vec<E>,
+    graph_constructor: impl Fn() -> G,
+) -> impl Strategy<Value = G> {
+    directed_graph_strategy_inner(Just(node_weights), Just(edge_weights), graph_constructor)
+        .prop_map(|(graph, _nodes, _edges)| graph)
 }
 
 /// Strategy to generate random (directed) graphs
@@ -40,7 +105,7 @@ pub fn directed_graph_strategy_inner<
     nodes: NStrat,
     edges: EStrat,
     graph_constructor: impl Fn() -> G,
-) -> impl Strategy<Value = G> {
+) -> impl Strategy<Value = (G, Vec<N>, Vec<E>)> {
     (nodes, edges)
         .prop_flat_map(move |(node_weights, edge_weights)| {
             let num_nodes = node_weights.len();
@@ -61,8 +126,8 @@ pub fn directed_graph_strategy_inner<
         .prop_map(move |(node_weights, node_pairs, edge_weights)| {
             let mut graph = graph_constructor();
             let mut node_ids = Vec::with_capacity(node_weights.len());
-            for weight in node_weights {
-                let node = graph.add_node(weight).unwrap();
+            for weight in &node_weights {
+                let node = graph.add_node(weight.clone()).unwrap();
                 node_ids.push(node);
             }
             let max_edges = core::cmp::min(edge_weights.len(), node_pairs.len());
@@ -74,7 +139,7 @@ pub fn directed_graph_strategy_inner<
                 let _unused = graph.add_edge(source, target, edge_weight).unwrap();
             }
 
-            graph
+            (graph, node_weights, edge_weights)
         })
 }
 
